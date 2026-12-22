@@ -69,8 +69,7 @@ namespace Shapez2Multiplayer.Packets
             System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(routed.AsSpan(1), connection.UniversalId);
             System.Buffer.BlockCopy(PacketData, 1, routed, 5, PacketData.Length - 1);
             var kind = PacketExtensions.PacketFromData(PacketData);
-            foreach (var peer in MultiplayerCore.socketManager.Connected)
-                if (peer.UniversalId != connection.UniversalId) peer.Send(routed, kind);
+            MultiplayerCore.socketManager?.RelayRouted(routed, kind, connection);
         }
     }
 }

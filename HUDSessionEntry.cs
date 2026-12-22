@@ -6,6 +6,7 @@ using Game.Core.Modding;
 using Game.Core.Mode;
 using Game.Core.Research;
 using HarmonyLib;
+using Shapez2Multiplayer.Packets;
 using Shapez2UILib;
 using System;
 using System.Collections.Generic;
@@ -80,7 +81,10 @@ namespace Shapez2Multiplayer
             try
             {
                 UINameText.Text = new RawText(lobby.GetData("name") + " - " + lobby.AdditionalTitle);
-                if (!IsVerCompatible((GameVersion)int.Parse(lobby.GetData("gamever")), lobby.GetData("mode"), lobby.GetData("scenario")))
+                string lobbyBuild = lobby is SteamLobby ? lobby.GetData("factorycoop") : PlayerInfoPacket.LocalBuild;
+                bool buildMatches = lobbyBuild == PlayerInfoPacket.LocalBuild;
+                bool versionCompatible = buildMatches && IsVerCompatible((GameVersion)int.Parse(lobby.GetData("gamever")), lobby.GetData("mode"), lobby.GetData("scenario"));
+                if (!versionCompatible)
                 {
                     UIVersionMismatchOverlay.SetActiveSelfExt(true);
                 }
@@ -96,7 +100,7 @@ namespace Shapez2Multiplayer
                 GameModeId gameModeId = scenario.SupportedGameModes.First<GameModeId>();
                 GameModeDefinition gameModeDefinition = GameData.GetGameModeDefinition(gameModeId);
                 UIStatMode.Text = gameModeDefinition.Title;
-                UIBtnJoinGame.Interactable = true;
+                UIBtnJoinGame.Interactable = versionCompatible;
                 DifficultyGameParameters difficultyGameParameters = new DifficultyGameParameters(new DifficultyGameParameters.SerializedData() { ResearchShapeCostMultiplier = int.Parse(lobby.GetData("difficultyresearchshapecost")), ChunkLimitMultiplier = int.Parse(lobby.GetData("difficultychunklimit")), BlueprintCostMultiplier = int.Parse(lobby.GetData("difficultyblueprintcost")) });
                 GameDifficultyPreset gameDifficultyPreset = null;
                 foreach (GameDifficultyPreset gameDifficultyPreset2 in GameData.DifficultyPresets)

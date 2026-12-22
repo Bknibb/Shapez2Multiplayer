@@ -30,7 +30,8 @@ namespace Shapez2Multiplayer
         {
             if (closed) return;
             closed = true;
-            peer.Disconnect(0);
+            Connection.Channel.Pump(64);
+            if (peer.IsSet) peer.Disconnect(0);
             host.Flush();
             host.Dispose();
         }

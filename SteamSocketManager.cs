@@ -19,9 +19,22 @@ namespace Shapez2Multiplayer
         public override void OnConnected(Connection connection, ConnectionInfo info)
         {
             base.OnConnected(connection, info);
-            SteamConnection.NameCache[connection.Id] = new Friend(info.Identity.SteamId).Name;
+            var steamId = info.Identity.SteamId;
+            var friend = new Friend(steamId);
+            if (!string.IsNullOrWhiteSpace(friend.Name) && friend.Name != "[unknown]")
+                SteamConnection.NameCache[connection.Id] = friend.Name;
             var steamConnection = new SteamConnection(connection);
             _SteamConnections.Add(connection.Id, steamConnection);
+            if (string.IsNullOrWhiteSpace(friend.Name) || friend.Name == "[unknown]")
+            {
+                _ = friend.RequestInfoAsync().ContinueWith(_ =>
+                {
+                    var resolved = new Friend(steamId).Name;
+                    if (Valid && _SteamConnections.ContainsKey(connection.Id) &&
+                        !string.IsNullOrWhiteSpace(resolved) && resolved != "[unknown]")
+                        SteamConnection.NameCache[connection.Id] = resolved;
+                });
+            }
             ConnectedEvent(steamConnection);
         }
 

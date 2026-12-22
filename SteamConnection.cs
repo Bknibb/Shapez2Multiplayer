@@ -23,7 +23,9 @@ namespace Shapez2Multiplayer
 
         public void Close()
         {
-            Connection.Close();
+            Channel.Pump(64);
+            Connection.Flush();
+            Connection.Close(linger: true);
         }
 
         public ReliableChannel Channel { get; }

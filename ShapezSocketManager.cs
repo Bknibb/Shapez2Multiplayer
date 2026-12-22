@@ -19,6 +19,8 @@ namespace Shapez2Multiplayer
         readonly Dictionary<uint, IConnection> admitted = new Dictionary<uint, IConnection>();
         public IReadOnlyCollection<IConnection> Connected => admitted.Values.ToArray();
         public List<IConnection> Connecting = new List<IConnection>();
+        readonly List<(byte[] data, IConnection connection)> BufferedRawPackets = new List<(byte[], IConnection)>();
+        readonly List<(byte[] routed, Packet kind, IConnection sender)> BufferedRelayedPackets = new List<(byte[], Packet, IConnection)>();
         public List<Tuple<IPacket, IConnection>> BufferedRecievePackets = new List<Tuple<IPacket, IConnection>>();
         public List<IPacket> BufferedSendToAllPackets = new List<IPacket>();
         public List<Tuple<IPacket, IConnection>> BufferedSendToAllExceptPackets = new List<Tuple<IPacket, IConnection>>();
@@ -74,11 +76,22 @@ namespace Shapez2Multiplayer
         void Admit(IConnection connection, PlayerInfoPacket hello)
         {
             if (hello.Build != PlayerInfoPacket.LocalBuild)
-                throw new InvalidDataException("Different game or mod versions.");
+            {
+                Shapez2Multiplayer.logger.Warning?.Log($"Rejected client {connection.UniversalId}: build mismatch ({hello.Build} != {PlayerInfoPacket.LocalBuild})");
+                Disconnect(connection, MultiplayerCore.DisconnectReason.Lostconnection);
+                return;
+            }
             handshakes.Remove(connection.UniversalId);
             admitted.Add(connection.UniversalId, connection);
             joins[connection.UniversalId] = Time.realtimeSinceStartup + 180;
-            if (connection is ENetConnection) ENetConnection.NameCache[connection.Id] = hello.Name;
+            if (!string.IsNullOrWhiteSpace(hello.Name))
+            {
+                if (connection is ENetConnection) ENetConnection.NameCache[connection.Id] = hello.Name;
+                else if (connection is SteamConnection &&
+                    (string.IsNullOrWhiteSpace(SteamConnection.NameCache.GetValueOrDefault(connection.Id)) ||
+                     SteamConnection.NameCache[connection.Id] == "[unknown]"))
+                    SteamConnection.NameCache[connection.Id] = hello.Name;
+            }
             Shapez2Multiplayer.logger.Info?.Log("Client connected: " + connection.UniversalId);
             HUDMultiplayerPausePanel.instance?.AddPlayer(connection);
             PlayersDrawers.Add(connection.UniversalId, Shapez2Multiplayer.CreateOtherPlayerEntityPlacementDrawer());
@@ -105,6 +118,8 @@ namespace Shapez2Multiplayer
             joins.Remove(id);
             if (!admitted.Remove(id)) return;
             Shapez2Multiplayer.YetToRecieveSavegame.RemoveAll(c => c.UniversalId == id);
+            BufferedRawPackets.RemoveAll(p => p.connection.UniversalId == id);
+            BufferedRelayedPackets.RemoveAll(p => p.sender.UniversalId == id);
             BufferedRecievePackets.RemoveAll(p => p.Item2.UniversalId == id);
             BufferedSendToAllFromPackets.RemoveAll(p => p.Item2.UniversalId == id);
             HUDMultiplayerPausePanel.instance?.RemovePlayer(connection);
@@ -122,10 +137,21 @@ namespace Shapez2Multiplayer
         }
         public void Disconnect(IConnection connection, MultiplayerCore.DisconnectReason? reason = null)
         {
-            if (reason.HasValue && admitted.ContainsKey(connection.UniversalId))
-                SendTo(new DisconnectReasonPacket(reason.Value), connection);
+            if (reason.HasValue && (admitted.ContainsKey(connection.UniversalId) || handshakes.ContainsKey(connection.UniversalId)))
+            {
+                var encoded = PacketExtensions.Encode(new DisconnectReasonPacket(reason.Value));
+                if (encoded != null) connection.Send(encoded, Packet.DisconnectReason);
+                connection.Channel.Pump(64);
+            }
             OnDisconnected(connection);
             connection.Close();
+            lock (_socketManagers)
+            {
+                foreach (var sm in _socketManagers.ToList())
+                {
+                    if (sm is ENetSocketManager enetSm && enetSm.Valid) enetSm.host.Flush();
+                }
+            }
         }
 
         public void OnMessage(IConnection connection, byte[] frame)
@@ -146,12 +172,36 @@ namespace Shapez2Multiplayer
                 if (kind != Packet.SendToAll && kind != Packet.FinishedConnecting &&
                     kind != Packet.LevelUpPlayerLevelGoal && kind != Packet.PlayerAction)
                     throw new InvalidDataException("Unexpected message from client.");
+                // Defer decoding until all joining peers finish loading so map
+                // coordinates and DeletedBuildingIds/DeletedIslandIds resolve at execution time.
+                if (Connecting.Count > 0 && kind != Packet.FinishedConnecting)
+                {
+                    if (BufferedRawPackets.Count >= 2048) throw new InvalidDataException("Join backlog exceeded.");
+                    BufferedRawPackets.Add((data, connection));
+                    return;
+                }
                 Handle(connection, PacketExtensions.Decode(data));
             }
             catch (Exception ex)
             {
                 Shapez2Multiplayer.logger.Exception.LogException(ex);
                 Disconnect(connection);
+            }
+        }
+
+        public void RelayRouted(byte[] routed, Packet kind, IConnection sender)
+        {
+            if (Connecting.Count > 0)
+            {
+                if (BufferedRelayedPackets.Count < 2048)
+                    BufferedRelayedPackets.Add((routed, kind, sender));
+                return;
+            }
+            foreach (var peer in Connected)
+            {
+                if (peer.UniversalId == sender.UniversalId || Connecting.Contains(peer)) continue;
+                if (!peer.Send(routed, kind))
+                    Shapez2Multiplayer.logger.Warning?.Log($"Dropped relayed packet {kind} to {peer.Name} because send failed");
             }
         }
 
@@ -379,6 +429,21 @@ namespace Shapez2Multiplayer
                 }
             }
             if (Connecting.Count > 0) return;
+            var rawBacklog = BufferedRawPackets.ToArray();
+            BufferedRawPackets.Clear();
+            foreach (var item in rawBacklog)
+            {
+                try
+                {
+                    if (admitted.ContainsKey(item.connection.UniversalId))
+                        Handle(item.connection, PacketExtensions.Decode(item.data));
+                }
+                catch (Exception ex)
+                {
+                    Shapez2Multiplayer.logger.Exception.LogException(ex);
+                    Disconnect(item.connection);
+                }
+            }
             var backlog = BufferedRecievePackets.ToArray();
             BufferedRecievePackets.Clear();
             foreach (var packet in backlog)
@@ -393,6 +458,12 @@ namespace Shapez2Multiplayer
                     Shapez2Multiplayer.logger.Exception.LogException(ex);
                     Disconnect(packet.Item2);
                 }
+            }
+            var relayedBacklog = BufferedRelayedPackets.ToArray();
+            BufferedRelayedPackets.Clear();
+            foreach (var item in relayedBacklog)
+            {
+                RelayRouted(item.routed, item.kind, item.sender);
             }
             foreach (var packet in BufferedSendToAllPackets)
             {

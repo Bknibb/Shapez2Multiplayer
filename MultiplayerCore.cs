@@ -24,14 +24,20 @@ namespace Shapez2Multiplayer
         public static HUDDialogSimpleInfo? ConnectingDialog;
         //public static ServiceProfile? serviceProfile;
         //public static ServiceDiscovery? serviceDiscovery;
+        private static void OnGameLobbyJoinRequested(Lobby lobby, SteamId friend)
+        {
+            Shapez2Multiplayer.logger.Info?.Log("Received lobby join request from friend: " + friend + " for lobby: " + lobby.Id);
+            _ = JoinLobby(lobby);
+        }
         public static void Initialize()
         {
-            SteamFriends.OnGameLobbyJoinRequested += async (lobby, friend) =>
-            {
-                Shapez2Multiplayer.logger.Info?.Log("Received lobby join request from friend: " + friend + " for lobby: " + lobby.Id);
-                JoinLobby(lobby);
-            };
+            SteamFriends.OnGameLobbyJoinRequested -= OnGameLobbyJoinRequested;
+            SteamFriends.OnGameLobbyJoinRequested += OnGameLobbyJoinRequested;
             if (SteamClient.IsValid) SteamNetworkingUtils.SendBufferSize = 1024 * 1024;
+        }
+        public static void Shutdown()
+        {
+            SteamFriends.OnGameLobbyJoinRequested -= OnGameLobbyJoinRequested;
         }
         public static async Task JoinLobby(Lobby lobby)
         {
@@ -289,7 +295,20 @@ namespace Shapez2Multiplayer
                     Shapez2Multiplayer.PlayerWaypoints.OnWaypointAdded.Unregister(MultiplayerEvents.OnWaypointAdded);
                     Shapez2Multiplayer.PlayerWaypoints.OnWaypointChanged.Unregister(MultiplayerEvents.OnWaypointChanged);
                     Shapez2Multiplayer.PlayerWaypoints.OnWaypointRemoved.Unregister(MultiplayerEvents.OnWaypointRemoved);
+                    if (PausePacket.Dialog != null || socketManager.Connecting.Count > 0)
+                    {
+                        if (Shapez2Multiplayer.SimulationSpeed != null)
+                        {
+                            new PausePacket(false).Handle(null);
+                        }
+                        else
+                        {
+                            PausePacket.Dialog?.Close();
+                            PausePacket.Dialog = null;
+                        }
+                    }
                     MultiplayerCore.socketManager.SendToAll(new DisconnectReasonPacket(MultiplayerCore.DisconnectReason.SessionClosed));
+                    foreach (var peer in socketManager.Connected) peer.Channel.Pump(64);
                     foreach (var sm in socketManager.SocketManagers)
                     {
                         sm.Update();

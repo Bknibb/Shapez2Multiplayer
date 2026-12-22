@@ -56,10 +56,31 @@ namespace Shapez2Multiplayer.Packets
             sequence.OnComplete(() =>
             {
                 if (MultiplayerCore.connectionManager != joining) return;
-                IReadOnlyDictionary<Type, IDataSerializer> dataSerializers = Shapez2Multiplayer.MainMenuOrchestratorBackgroundGameOrchestrator.DataSerializers;
-                SavegameBlobReader savegameBlobReader = new SaveFileAccessor(Shapez2Multiplayer.MainMenuOrchestratorLogger).ReadFromStream(SavegameEncoded, dataSerializers);
-                Shapez2Multiplayer.MainMenuOrchestratorFlowNavigator.LoadSession(new GameStartOptionsContinueExisting(savegameBlobReader, false, Uid, false)).ContinueWith(_ =>
+                SavegameBlobReader savegameBlobReader;
+                try
                 {
+                    IReadOnlyDictionary<Type, IDataSerializer> dataSerializers = Shapez2Multiplayer.MainMenuOrchestratorBackgroundGameOrchestrator.DataSerializers;
+                    savegameBlobReader = new SaveFileAccessor(Shapez2Multiplayer.MainMenuOrchestratorLogger).ReadFromStream(SavegameEncoded, dataSerializers);
+                }
+                catch (Exception ex)
+                {
+                    Shapez2Multiplayer.logger.Exception.LogException(ex);
+                    joining.Loading = false;
+                    MultiplayerCore.Disconnect(DisconnectReason.Lostconnection, canReturnToMenu: false);
+                    return;
+                }
+                Shapez2Multiplayer.MainMenuOrchestratorFlowNavigator.LoadSession(new GameStartOptionsContinueExisting(savegameBlobReader, false, Uid, false)).ContinueWith(task =>
+                {
+                    if (task.IsFaulted || task.IsCanceled)
+                    {
+                        if (task.Exception != null) Shapez2Multiplayer.logger.Exception.LogException(task.Exception);
+                        if (MultiplayerCore.connectionManager == joining)
+                        {
+                            joining.Loading = false;
+                            MultiplayerCore.Disconnect(DisconnectReason.Lostconnection, canReturnToMenu: false);
+                        }
+                        return;
+                    }
                     if (MultiplayerCore.connectionManager != joining)
                     {
                         Shapez2Multiplayer.GameSessionOrchestrator.AudioManager.FadeOutMusic();

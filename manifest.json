@@ -19,6 +19,16 @@
       "ModId": "steam:3735218203",
       "ModTitle": "Shapez2UILib",
       "Version": "*"
+    },
+    {
+      "ModId": "local:Shapez2UILib",
+      "ModTitle": "Shapez2UILib",
+      "Version": "*"
+    },
+    {
+      "ModId": "steam:3720742050",
+      "ModTitle": "HarmonyX",
+      "Version": "*"
     }
   ],
   "SavedModVersionCompabilityRangeWithSelf": "*"

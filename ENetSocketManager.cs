@@ -25,7 +25,8 @@ namespace Shapez2Multiplayer
         public void Close()
         {
             Valid = false;
-            foreach (var peer in _Connections) peer.Disconnect(0);
+            foreach (var connection in _ENetConnections.Values) connection.Channel.Pump(64);
+            foreach (var peer in _Connections) if (peer.IsSet) peer.Disconnect(0);
             host.Flush();
             host.Dispose();
         }

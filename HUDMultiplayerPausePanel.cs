@@ -43,7 +43,7 @@ namespace Shapez2Multiplayer
         }
         public static void ReportIssue()
         {
-            Application.OpenURL("https://github.com/Bknibb/Shapez2Multiplayer/issues");
+            Application.OpenURL("https://github.com/Dohkoh4/Shapez2Multiplayer/issues");
         }
         public void AddPlayer(IConnection connection)
         {

@@ -12,12 +12,14 @@ namespace Shapez2Multiplayer
         public ENetConnection(Peer peer)
         {
             Peer = peer;
+            if (Peer.IsSet) Peer.Timeout(64, 30000, 180000);
             Channel = new ReliableChannel(Transmit);
         }
         public bool Host { get; }
         public ENetConnection(Peer peer, bool host)
         {
             Peer = peer;
+            if (Peer.IsSet) Peer.Timeout(64, 30000, 180000);
             Channel = new ReliableChannel(Transmit);
             Host = host;
             if (host) UniversalId = 0;
@@ -30,7 +32,8 @@ namespace Shapez2Multiplayer
 
         public void Close()
         {
-            Peer.Disconnect(0);
+            Channel.Pump(64);
+            if (Peer.IsSet) Peer.DisconnectLater(0);
         }
 
         public ReliableChannel Channel { get; }

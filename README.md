@@ -33,15 +33,22 @@ See [the setup guide](Guide.txt) for installation and hosting.
 * A connection owns its ordered transfer queue. Each frame has a protocol
   identifier, sequence number, total compressed size and offset. Only accepted
   sends advance the queue. Reliable ENet and Steam transport handle retransmission.
-  A version check precedes save transfer. Stalled peers time out.
-* The main thread handles network events during loading. Disconnect purges stale
-  join and deletion state. The host forwards payloads with sender IDs and
-  continues broadcasting when another player fails.
+  Stale preview packets (cursors, mass selections, and blueprint placement
+  indicators) are dropped under backpressure. ENet peer timeouts are raised for
+  large factory loads, disconnect reasons are flushed before close, a version
+  check precedes save transfer, and stalled peers time out.
+* The main thread handles network events during loading, and failed save loads
+  disconnect cleanly. Disconnect purges stale join, pause-dialog and deletion
+  state. The host defers decoding and buffers relayed payloads while peers are
+  connecting, forwards payloads with sender IDs, and continues broadcasting when
+  another player fails.
 * Research serialization now reads 64-bit counts. The host schedules purchases
   once and verifies job levels. Replicated rewards are applied before currency
   corrections. Building deletion consumes the entire record on a missing tile.
-* The UI library is bundled. Three Emit forwarding assemblies support Unity Mono.
-  The API is tied to game 1.3 and the protocol is incompatible with upstream.
+* The UI library is bundled and conflicting HarmonyX / UILib mods are declared.
+  Three Emit forwarding assemblies support Unity Mono. Steam lobbies check the
+  matching fork build before joining. The API is tied to game 1.3 and the
+  protocol is incompatible with upstream.
 
 ## Coverage
 

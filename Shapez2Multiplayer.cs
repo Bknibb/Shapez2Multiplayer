@@ -137,6 +137,7 @@ namespace Shapez2Multiplayer
             ui?.Dispose();
             if (dontDestroyObject != null) GameObject.Destroy(dontDestroyObject);
             MultiplayerCore.Disconnect(canReturnToMenu: false);
+            MultiplayerCore.Shutdown();
             Application.quitting -= Quitting;
         }
         public static void BuildMultiplayerUI(HUDMenuMultiplayerState hudMenuMultiplayerState)

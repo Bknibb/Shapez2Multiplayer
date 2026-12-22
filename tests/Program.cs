@@ -90,6 +90,21 @@ class Program
         ms += 16000;
         blocked.Pump();
         Check(blocked.Failed, "blocked peer times out");
+        var previewFrames = new List<byte[]>();
+        var previewSender = new ReliableChannel(frame => { previewFrames.Add(frame); return true; });
+        previewSender.Send(RandomBytes(512 * 1024), Packet.Savegame);
+        for (int i = 0; i < 3000; i++)
+            if (!previewSender.Send(RandomBytes(4096), Packet.PlacementIndicatorData)) throw new Exception("preview drop returned false");
+        Check(!previewSender.Failed, "placement preview spam during backpressure does not fail channel");
+        while (previewSender.Busy) previewSender.Pump();
+        Check(!previewSender.Send(new byte[ReliableChannel.MaxSize + 10], Packet.PlacementIndicatorData) && !previewSender.Failed,
+            "oversized placement preview is rejected without failing channel");
+        var flushFrames = new List<byte[]>();
+        var flusher = new ReliableChannel(frame => { flushFrames.Add(frame); return true; });
+        flusher.Send(RandomBytes(256 * 1024), Packet.Savegame);
+        flusher.Send(PacketExtensions.Encode(new DisconnectReasonPacket(MultiplayerCore.DisconnectReason.Kicked))!, Packet.DisconnectReason);
+        flusher.Pump(64);
+        Check(!flusher.Busy && flushFrames.Count >= 2, "disconnect reason flushes behind queued data");
     }
     sealed class TestPeer(uint id) : IConnection
     {
@@ -124,6 +139,10 @@ class Program
         clients.Add(2,second);
         Check(!server.SendToAll(new UniversalIDPacket(13)) && first.Attempts == 1 && second.Attempts == 1,
             "a failed broadcast to one player still reaches the next player");
+        server.Connecting.Add(second);
+        var routed = new byte[] { 1, 1, 0, 0, 0, (byte)Packet.Cursor, 0, 0 };
+        server.RelayRouted(routed, Packet.Cursor, first);
+        Check(second.Attempts == 1, "relayed packets are buffered while a peer is connecting");
     }
     static void Loopback()
     {

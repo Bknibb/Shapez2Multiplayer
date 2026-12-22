@@ -38,10 +38,18 @@ namespace Shapez2Multiplayer
         public bool Send(byte[] data, Packet kind)
         {
             if (Failed) return false;
-            // Drop only stale, replaceable previews during backpressure.
-            if (Busy && (kind == Packet.Cursor || kind == Packet.UpdateBuildingMassSelection ||
-                         kind == Packet.UpdateIslandMassSelection)) return true;
-            if (data.Length < 2 || data.Length > MaxSize || pending.Count >= 2048)
+            // Drop stale, replaceable previews during backpressure so dragging
+            // large blueprints cannot overflow the queue or stall real edits.
+            bool droppable = kind == Packet.Cursor || kind == Packet.PlacementIndicatorData ||
+                             kind == Packet.UpdateBuildingMassSelection || kind == Packet.UpdateIslandMassSelection;
+            if (Busy && droppable) return true;
+            if (data.Length < 2 || data.Length > MaxSize)
+            {
+                if (droppable) return false;
+                Failed = true;
+                return false;
+            }
+            if (pending.Count >= 2048)
             {
                 Failed = true;
                 return false;
@@ -49,6 +57,7 @@ namespace Shapez2Multiplayer
             var compressed = LZ4Pickler.Pickle(data);
             if (compressed.Length > MaxQueue - bytes)
             {
+                if (droppable) return false;
                 Failed = true;
                 return false;
             }

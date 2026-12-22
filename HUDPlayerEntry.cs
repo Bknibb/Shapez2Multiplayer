@@ -1,4 +1,4 @@
-﻿using Core.Dependency;
+using Core.Dependency;
 using Core.Localization;
 using TMPro;
 using UnityEngine.Events;
@@ -19,7 +19,6 @@ namespace Shapez2Multiplayer
             KickButton.OnClick.AddListener(new UnityAction(() =>
             {
                 MultiplayerCore.socketManager?.Disconnect(Connection, MultiplayerCore.DisconnectReason.Kicked);
-                Connection.Close();
             }));
         }
         private void OnEnable()

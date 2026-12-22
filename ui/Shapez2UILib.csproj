@@ -1,0 +1,113 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+	<PropertyGroup>
+		<NoWarn>CS1591</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="HarmonyX" Version="2.16.1">
+			<IncludeAssets>compile</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+	<ItemGroup>
+		<Reference Include="Core">
+			<HintPath>$(SPZ2_PATH)\Core.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core">
+			<HintPath>$(SPZ2_PATH)\Game.Core.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Editor.MeshBaker">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Editor.MeshBaker.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Effects">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Effects.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Effects.Editor.MonoBehaviours">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Effects.Editor.MonoBehaviours.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Modding">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Modding.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Rendering">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Rendering.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Core.Rendering.ShaderProfiling">
+			<HintPath>$(SPZ2_PATH)\Game.Core.Rendering.ShaderProfiling.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Content">
+			<HintPath>$(SPZ2_PATH)\Game.Content.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Game.Orchestration">
+			<HintPath>$(SPZ2_PATH)\Game.Orchestration.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="SPZGameAssembly" Publicize="true">
+			<HintPath>$(SPZ2_PATH)\SPZGameAssembly.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="UnityEngine.CoreModule">
+			<HintPath>$(SPZ2_PATH)\UnityEngine.CoreModule.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="UnityEngine.UIModule">
+			<HintPath>$(SPZ2_PATH)\UnityEngine.UIModule.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="UnityEngine.UI">
+			<HintPath>$(SPZ2_PATH)\UnityEngine.UI.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="MainMenuAssembly" Publicize="true">
+			<HintPath>$(SPZ2_PATH)\MainMenuAssembly.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Core.Localization">
+			<HintPath>$(SPZ2_PATH)\Core.Localization.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="DOTween">
+			<HintPath>$(SPZ2_PATH)\DOTween.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Unity.Core">
+			<HintPath>$(SPZ2_PATH)\Unity.Core.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="LeTai.Asset.TranslucentImage">
+			<HintPath>$(SPZ2_PATH)\LeTai.Asset.TranslucentImage.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Unity.TextMeshPro" Publicize="true">
+			<HintPath>$(SPZ2_PATH)\Unity.TextMeshPro.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="SPZPluginsAssembly">
+			<HintPath>$(SPZ2_PATH)\SPZPluginsAssembly.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+	</ItemGroup>
+
+	<PropertyGroup>
+		<OutputPath>$(SPZ2_PERSISTENT)\mods\Shapez2UILib</OutputPath>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<GenerateDocumentationFile>True</GenerateDocumentationFile>
+	</PropertyGroup>
+</Project>

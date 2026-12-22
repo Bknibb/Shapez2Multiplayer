@@ -1,4 +1,4 @@
-﻿using Core.Localization;
+using Core.Localization;
 using Cysharp.Threading.Tasks;
 using DG.Tweening;
 using Game.Core.Serialization;
@@ -48,16 +48,19 @@ namespace Shapez2Multiplayer.Packets
             MultiplayerCore.ConnectingDialog?.OnClosed.Unregister(MultiplayerCore.DialogClosed);
             MultiplayerCore.ConnectingDialog?.Close();
             MultiplayerCore.ConnectingDialog = null;
-            MultiplayerCore.connectionManager.StartSeperateThread();
+            var joining = MultiplayerCore.connectionManager;
+            joining.Loading = true;
+            SavegameEncoded.Position = 0;
             Sequence? sequence = Shapez2Multiplayer.MainMenuOrchestratorFadeOut(false);
-            if (sequence == null) return;
+            if (sequence == null) throw new InvalidOperationException("Could not start load.");
             sequence.OnComplete(() =>
             {
+                if (MultiplayerCore.connectionManager != joining) return;
                 IReadOnlyDictionary<Type, IDataSerializer> dataSerializers = Shapez2Multiplayer.MainMenuOrchestratorBackgroundGameOrchestrator.DataSerializers;
                 SavegameBlobReader savegameBlobReader = new SaveFileAccessor(Shapez2Multiplayer.MainMenuOrchestratorLogger).ReadFromStream(SavegameEncoded, dataSerializers);
                 Shapez2Multiplayer.MainMenuOrchestratorFlowNavigator.LoadSession(new GameStartOptionsContinueExisting(savegameBlobReader, false, Uid, false)).ContinueWith(_ =>
                 {
-                    if (!MultiplayerCore.Client)
+                    if (MultiplayerCore.connectionManager != joining)
                     {
                         Shapez2Multiplayer.GameSessionOrchestrator.AudioManager.FadeOutMusic();
                         Shapez2Multiplayer.GameFlowNavigator.LoadMainMenu().ContinueWith(async _ =>
@@ -68,14 +71,13 @@ namespace Shapez2Multiplayer.Packets
                         });
                         return;
                     }
-                    MultiplayerCore.connectionManager.StopSeperateThread();
+                    joining.Loading = false;
                     MultiplayerCore.connectionManager.HostDrawer = Shapez2Multiplayer.CreateOtherPlayerEntityPlacementDrawer();
                     MultiplayerCore.connectionManager.HostBuildingMassSelection = HUDMultiplayerMassSelectionsHost.Instance.CreateOtherPlayerHUDBuildingMassSelection(null);
                     MultiplayerCore.connectionManager.HostIslandMassSelection = HUDMultiplayerMassSelectionsHost.Instance.CreateOtherPlayerHUDIslandMassSelection(null);
                     Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.HUDData.Pins.OnPinAdded.Register(MultiplayerEvents.OnPinAdded);
                     Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.HUDData.Pins.OnPinRemoved.Register(MultiplayerEvents.OnPinRemoved);
                     ((IEntityPlacementStateController)Shapez2Multiplayer.EntityPlacementRunner).OnPlacementDataChanged.Register(MultiplayerEvents.OnPlacementDataChanged);
-                    Shapez2Multiplayer.Research.PlayerLevelGoals.OnLeveledUp.Register(MultiplayerEvents.OnResearchPlayerLevelGoalManagerLeveledUpClient);
                     Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.InteractionState.OnStateChanged.Register(MultiplayerEvents.OnPlayerInteractionStateChanged);
                     Shapez2Multiplayer.PlayerWaypoints.OnWaypointAdded.Register(MultiplayerEvents.OnWaypointAdded);
                     Shapez2Multiplayer.PlayerWaypoints.OnWaypointChanged.Register(MultiplayerEvents.OnWaypointChanged);

@@ -1,10 +1,11 @@
-﻿using Core.Events;
+using Core.Events;
 using Core.Localization;
 using Game.Core.Research;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 
 namespace Shapez2Multiplayer.Packets
@@ -51,19 +52,21 @@ namespace Shapez2Multiplayer.Packets
                     researchManager.UnlockManager._OnResearchManuallyUnlockedByPlayer.Invoke(upgrade);
                 }
             }
-            var ShapeIdManager = researchManager.ShapeStorage.ShapeIdManager;
+            // Level rewards can change balances. Apply them before restoring host amounts.
+            for (int i = researchManager.PlayerLevel.Level; i < ResearchManagerSerializedData.PlayerLevel.Level; i++)
+                researchManager.PlayerLevel.GrantPlayerLevel();
+
+            var storage = researchManager.ShapeStorage;
+            var present = new HashSet<UnifiedShapeId>();
             foreach (var kvp in ResearchManagerSerializedData.Shapes.StoredShapes)
             {
-                var shapeId = ShapeIdManager.Resolve(kvp.Key);
-                var current = researchManager.ShapeStorage.GetAmount(shapeId);
-                if (current < (ulong)kvp.Value)
-                {
-                    researchManager.ShapeStorage.Add(shapeId, (ulong)kvp.Value - current);
-                } else if (current > (ulong)kvp.Value)
-                {
-                    researchManager.ShapeStorage.TryTake(shapeId, current - (ulong)kvp.Value);
-                }
+                var id = storage.ShapeUnifier.TrimAndUnifyShape(storage.ShapeIdManager.Resolve(kvp.Key));
+                present.Add(id);
+                // A correction is not a new delivery. Do not fire delivery hooks.
+                if (storage.GetAmount(id) != (ulong)kvp.Value) storage.Set(id, (ulong)kvp.Value);
             }
+            foreach (var id in storage.StoredShapes.Keys.ToArray())
+                if (!present.Contains(id) && storage.GetAmount(id) != 0) storage.Set(id, 0);
             researchManager.BlueprintCurrencyManager.SetBlueprintCurrency(ResearchManagerSerializedData.BlueprintCurrency.BlueprintCurrency);
             researchManager.BlueprintCurrencyManager.TotalAmountSpent = ResearchManagerSerializedData.BlueprintCurrency.TotalAmountSpent;
             if (researchManager.PointStorage.Points.Amount != ResearchManagerSerializedData.PointCurrency.Points) researchManager.PointStorage.Set(new ResearchPointCurrency(ResearchManagerSerializedData.PointCurrency.Points));
@@ -81,10 +84,6 @@ namespace Shapez2Multiplayer.Packets
                     //    "research.research-linear-upgrade-improved-notification.description".T().Bind("name", _Upgrade.Title).Bind("level", StringFormatting.FormatGenericCount(kvp.Value + 1))));
                     //}
                 }
-            }
-            for (int i = researchManager.PlayerLevel.Level; i < ResearchManagerSerializedData.PlayerLevel.Level; i++)
-            {
-                researchManager.PlayerLevel.GrantPlayerLevel();
             }
             var levels = researchManager.PlayerLevelGoals.Levels;
             var ResearchPlayerLevelGoalManagerOnLeveledUp = researchManager.PlayerLevelGoals._OnLeveledUp;

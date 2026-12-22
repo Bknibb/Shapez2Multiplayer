@@ -1,10 +1,11 @@
-﻿using Shapez2Multiplayer.Packets;
+using Shapez2Multiplayer.Packets;
 using System;
 
 namespace Shapez2Multiplayer
 {
     public interface IConnection : IEquatable<IConnection>
     {
+        ReliableChannel Channel { get; }
         public uint Id { get; }
         public uint UniversalId { get; }
         public int Ping { get; }

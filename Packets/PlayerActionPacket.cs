@@ -1,10 +1,11 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 
 namespace Shapez2Multiplayer.Packets
 {
     public class PlayerActionPacket : IPacket
     {
+        public bool Accepted { get; private set; }
         public IPlayerAction PlayerAction { get; set; }
         public PlayerActionPacket() { }
         public PlayerActionPacket(IPlayerAction playerAction)
@@ -36,14 +37,15 @@ namespace Shapez2Multiplayer.Packets
             Shapez2Multiplayer.DebugLastAction = PlayerAction;
 #endif
             Shapez2Multiplayer.WaitingActions.Add(PlayerAction);
-            if ((PlayerAction is ResearchUpgradePlayerAction || PlayerAction is LevelUpLinearUpgradePlayerAction) && connection != null)
+            if (PlayerAction is ResearchUpgradePlayerAction || PlayerAction is LevelUpLinearUpgradePlayerAction)
             {
-                if (!Shapez2Multiplayer.PlayerActions.TryScheduleAction(PlayerAction))
+                if (connection == null || !Shapez2Multiplayer.PlayerActions.TryScheduleActionNoDetection(PlayerAction))
                 {
-                    Shapez2Multiplayer.logger.Warning.Log("Action Failed, Likely Desync");
                     Shapez2Multiplayer.WaitingActions.Remove(PlayerAction);
-                    MultiplayerCore.socketManager.SendToAll(new SyncResearchManagerPacket(Shapez2Multiplayer.Research));
+                    MultiplayerCore.socketManager?.SendToAll(new SyncResearchManagerPacket(Shapez2Multiplayer.Research));
                 }
+                // Research is replicated only by the host's post-execution snapshot.
+                return;
             }
             if (PlayerAction is ActionModifyBuildings actionModifyBuildings)
             {
@@ -59,7 +61,8 @@ namespace Shapez2Multiplayer.Packets
                     Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.InteractionState.IslandSelection.Remove(Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.InteractionState.IslandSelection.Where(i => i.Id == delete.IslandId));
                 }
             }
-            if (!Shapez2Multiplayer.PlayerActions.TryScheduleActionNoDetection(PlayerAction))
+            Accepted = Shapez2Multiplayer.PlayerActions.TryScheduleActionNoDetection(PlayerAction);
+            if (!Accepted)
             {
                 Shapez2Multiplayer.logger.Warning.Log("Action Failed, Likely Desync");
                 Shapez2Multiplayer.WaitingActions.Remove(PlayerAction);

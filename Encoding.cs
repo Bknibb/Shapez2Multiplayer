@@ -1,4 +1,4 @@
-﻿using Core.Collections;
+using Core.Collections;
 using Core.Collections.Scoped;
 using Core.Localization;
 using Game.Core.Blueprint;
@@ -1027,7 +1027,10 @@ namespace Shapez2Multiplayer
             var count = reader.ReadInt32();
             for (int i = 0; i < count; i++)
             {
-                serializedData.StoredShapes.Add(reader.ReadString(), reader.ReadInt32());
+                var key = reader.ReadString();
+                long amount = reader.ReadInt64();
+                if (amount < 0) throw new InvalidDataException("Negative research shape count.");
+                serializedData.StoredShapes.Add(key, amount);
             }
             return serializedData;
         }
@@ -1571,6 +1574,8 @@ namespace Shapez2Multiplayer
         {
             using BinaryReader reader = new BinaryReader(stream, UTF8Encoding.UTF8, leaveOpen: true);
             var Coordinate = DecodeGlobalTileCoordinate(stream);
+            // Consume every field even if this building was already removed locally.
+            bool forceAllowDelete = reader.ReadBoolean();
             if (!Shapez2Multiplayer.MapModel.TryGetBuilding(Coordinate, out var building))
             {
                 Shapez2Multiplayer.logger.Warning.Log("Building not found for DeleteBuildingPayload, likely desync");
@@ -1578,7 +1583,7 @@ namespace Shapez2Multiplayer
             }
             var Id = building.Id;
             DeletedBuildingIds[Coordinate] = Id;
-            return new DeleteBuildingPayload(Id, reader.ReadBoolean());
+            return new DeleteBuildingPayload(Id, forceAllowDelete);
         }
         public static void Encode(PlaceBuildingPayload placeBuildingPayload, Stream stream)
         {

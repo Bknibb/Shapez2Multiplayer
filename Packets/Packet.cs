@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 
@@ -20,8 +20,6 @@ namespace Shapez2Multiplayer.Packets
         UniversalID,
         UpdateBuildingMassSelection,
         UpdateIslandMassSelection,
-        Chunked,
-        ChunkReceived,
         Cursor,
         LevelUpPlayerLevelGoal,
         ViewportPropertyChanged,
@@ -49,8 +47,6 @@ namespace Shapez2Multiplayer.Packets
                 Packet.UniversalID => typeof(UniversalIDPacket),
                 Packet.UpdateBuildingMassSelection => typeof(UpdateBuildingMassSelectionPacket),
                 Packet.UpdateIslandMassSelection => typeof(UpdateIslandMassSelectionPacket),
-                Packet.Chunked => typeof(ChunkedPacket),
-                Packet.ChunkReceived => typeof(ChunkReceivedPacket),
                 Packet.Cursor => typeof(CursorPacket),
                 Packet.LevelUpPlayerLevelGoal => typeof(LevelUpPlayerLevelGoalPacket),
                 Packet.ViewportPropertyChanged => typeof(ViewportPropertyChangedPacket),
@@ -76,8 +72,6 @@ namespace Shapez2Multiplayer.Packets
             else if (type == typeof(UniversalIDPacket)) return Packet.UniversalID;
             else if (type == typeof(UpdateBuildingMassSelectionPacket)) return Packet.UpdateBuildingMassSelection;
             else if (type == typeof(UpdateIslandMassSelectionPacket)) return Packet.UpdateIslandMassSelection;
-            else if (type == typeof(ChunkedPacket)) return Packet.Chunked; 
-            else if (type == typeof(ChunkReceivedPacket)) return Packet.ChunkReceived;
             else if (type == typeof(CursorPacket)) return Packet.Cursor;
             else if (type == typeof(LevelUpPlayerLevelGoalPacket)) return Packet.LevelUpPlayerLevelGoal;
             else if (type == typeof(ViewportPropertyChangedPacket)) return Packet.ViewportPropertyChanged;

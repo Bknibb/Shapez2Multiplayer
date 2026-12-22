@@ -1,4 +1,4 @@
-﻿using Core.Localization;
+using Core.Localization;
 using K4os.Compression.LZ4;
 using Shapez2Multiplayer.Packets;
 using System;
@@ -28,7 +28,9 @@ namespace Shapez2Multiplayer
         public Dictionary<uint, OtherPlayerHUDBuildingMassSelection> PlayersBuildingMassSelections = new Dictionary<uint, OtherPlayerHUDBuildingMassSelection>();
         public Dictionary<uint, OtherPlayerHUDIslandMassSelection> PlayersIslandMassSelections = new Dictionary<uint, OtherPlayerHUDIslandMassSelection>();
         public bool FinishedConnecting = false;
-        public bool InSeperateThread = false;
+        public bool Loading;
+        float deadline = Time.realtimeSinceStartup + 180;
+        bool failed;
         public ShapezConnectionManager(IConnectionManager connectionManager)
         {
             ConnectionManager = connectionManager;
@@ -39,12 +41,13 @@ namespace Shapez2Multiplayer
         public void OnConnected()
         {
             Shapez2Multiplayer.logger.Info?.Log("Connected to host!");
+            Send(new PlayerInfoPacket(Steamworks.SteamClient.IsValid ? Steamworks.SteamClient.Name : "Guest"));
         }
 
         public void OnDisconnected(DisconnectReason reason)
         {
             Shapez2Multiplayer.logger.Info?.Log("Disconnected from host");
-            Disconnected(RecievedDisconnectReason ?? reason);
+            if (MultiplayerCore.connectionManager == this) Disconnected(RecievedDisconnectReason ?? reason);
         }
 
         public void OnOtherPlayerConnected(InfoConnection connection)
@@ -68,22 +71,41 @@ namespace Shapez2Multiplayer
             PlayersDrawers.Remove(connection.UniversalId);
             PlayersBuildingMassSelections.Remove(connection.UniversalId);
             PlayersIslandMassSelections.Remove(connection.UniversalId);
-            HUDMultiplayerCursors.Instance.RemoveCursor(connection);
+            if (!FinishedConnecting) return;
+            HUDMultiplayerCursors.Instance?.RemoveCursor(connection);
             Shapez2Multiplayer.HUD.Events.ShowNotification.Invoke(new HUDNotificationData(HUDNotificationType.Info, "multiplayer.player-lost-connection".T().Bind("player-name", new RawText(connection.Name))));
         }
 
         public void OnMessage(byte[] data)
         {
-            var compressedLength = data.Length;
-            data = LZ4Pickler.Unpickle(data);
-#if DEBUG
-            Shapez2Multiplayer.logger.Info?.Log($"Recieved Data Of Length: {data.Length}, Compressed {compressedLength}");
-#endif
-            var packet = PacketExtensions.Decode(data, out uint? from);
-
-            InfoConnection? fromInfo = null;
-            if (from.HasValue) if (ConnectionsDict.TryGetValue(from.Value, out InfoConnection c)) fromInfo = c;
-            packet.Handle(null, fromInfo);
+            if (failed || MultiplayerCore.connectionManager != this) return;
+            try
+            {
+                var channel = ConnectionManager.Connection.Channel;
+                var payload = channel.Receive(data);
+                if (payload == null)
+                {
+                    if (!FinishedConnecting && MultiplayerCore.ConnectingDialog != null)
+                        MultiplayerCore.ConnectingDialog.Init("multiplayer.connecting-dialog.title".T(),
+                            new RawText($"Receiving factory {100L * channel.Received / channel.Total}%"),
+                            "multiplayer.connecting-dialog.cancel".T());
+                    return;
+                }
+                var kind = PacketExtensions.PacketFromData(payload);
+                if (kind == Packet.SendToAll || kind == Packet.PlayerInfo ||
+                    kind == Packet.LevelUpPlayerLevelGoal || kind == Packet.FinishedConnecting ||
+                    (kind == Packet.Savegame && (Loading || FinishedConnecting || UniversalId == 0)))
+                    throw new System.IO.InvalidDataException("Unexpected host message.");
+                var packet = PacketExtensions.Decode(payload, out uint? from);
+                InfoConnection? sender = null;
+                if (from.HasValue && !ConnectionsDict.TryGetValue(from.Value, out sender)) return;
+                packet.Handle(null, sender);
+            }
+            catch (Exception ex)
+            {
+                Shapez2Multiplayer.logger.Exception.LogException(ex);
+                failed = true;
+            }
         }
         public bool SendToAll(IPacket packet)
         {
@@ -138,6 +160,16 @@ namespace Shapez2Multiplayer
         bool? LastViewportShowAllIslandLayers;
         public void Update()
         {
+            ConnectionManager.Update();
+            if (MultiplayerCore.connectionManager != this) return;
+            var channel = ConnectionManager.Connection?.Channel;
+            channel?.Pump();
+            if (failed || channel?.Failed == true || (!FinishedConnecting && Time.realtimeSinceStartup > deadline))
+            {
+                MultiplayerCore.Disconnect(failed ? DisconnectReason.Lostconnection : DisconnectReason.Timedout);
+                return;
+            }
+            if (!FinishedConnecting) return;
             MassSelectionsTimer += Time.deltaTime;
             if (MassSelectionsTimer >= SYNC_MASS_SELECTIONS_TIME && Shapez2Multiplayer.GameSessionOrchestrator != null)
             {
@@ -169,24 +201,6 @@ namespace Shapez2Multiplayer
                     SendToAll(new ViewportPropertyChangedPacket(viewportIslandLayer, viewportBuildingLayer, viewportShowAllBuildingLayers, viewportShowAllIslandLayers));
                 }
             }
-            if (!InSeperateThread) ConnectionManager.Update();
-        }
-        public async Task SeperateThread()
-        {
-            InSeperateThread = true;
-            while (InSeperateThread)
-            {
-                ConnectionManager.Update();
-                await Task.Delay(1000);
-            }
-        }
-        public void StartSeperateThread()
-        {
-            Task.Run(SeperateThread);
-        }
-        public void StopSeperateThread()
-        {
-            InSeperateThread = false;
         }
     }
 }

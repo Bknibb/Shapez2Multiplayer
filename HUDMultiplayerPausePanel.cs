@@ -1,4 +1,4 @@
-﻿using Core.Dependency;
+using Core.Dependency;
 using Core.Localization;
 using Shapez2UILib;
 using Steamworks;
@@ -114,13 +114,14 @@ namespace Shapez2Multiplayer
         }
         public override void OnDispose()
         {
+            Entries.Clear();
             instance = null;
         }
         public override void OnUpdate(InputDownstreamContext context)
         {
             HostButton.Interactable = !MultiplayerCore.InLobby || MultiplayerCore.Hosting;
             HostButton.Text = MultiplayerCore.InLobby && !MultiplayerCore.Hosting ? "multiplayer.inlobby".T() : MultiplayerCore.Hosting ? "multiplayer.stophosting".T() : "multiplayer.host".T();
-            InviteButton.Interactable = MultiplayerCore.Hosting;
+            InviteButton.Interactable = MultiplayerCore.Lobby.HasValue && MultiplayerCore.Hosting;
         }
         public void ToggleHosting()
         {

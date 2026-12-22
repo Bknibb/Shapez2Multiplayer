@@ -1,0 +1,25 @@
+{
+  "Version": "1.2.0",
+  "Description": "Factory Co-op | Standalone multiplayer for Shapez 2 1.3",
+  "Author": "Bknibb and local fork contributors",
+  "AffectsSaveGames": false,
+  "DisablesAchievements": false,
+  "GameVersionSupportRange": ">=1.3.0 <1.4.0",
+  "Assemblies": [
+    "Shapez2Multiplayer.dll"
+  ],
+  "Dependencies": [],
+  "Conflicts": [
+    {
+      "ModId": "steam:3723300107",
+      "ModTitle": "Shapez2Multiplayer",
+      "Version": "*"
+    },
+    {
+      "ModId": "steam:3735218203",
+      "ModTitle": "Shapez2UILib",
+      "Version": "*"
+    }
+  ],
+  "SavedModVersionCompabilityRangeWithSelf": "*"
+}

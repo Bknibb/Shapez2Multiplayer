@@ -1,4 +1,4 @@
-﻿using Core.Collections;
+using Core.Collections;
 using Core.Collections.Scoped;
 using HarmonyLib;
 using Steamworks;
@@ -31,10 +31,10 @@ namespace Shapez2Multiplayer
         }
         public static bool TryScheduleActionNoDetection(this PlayerActionManager playerActionManager, IPlayerAction action)
         {
+            bool previous = Shapez2Multiplayer.ActionDetection;
             Shapez2Multiplayer.ActionDetection = false;
-            var result = playerActionManager.TryScheduleAction(action);
-            Shapez2Multiplayer.ActionDetection = true;
-            return result;
+            try { return playerActionManager.TryScheduleAction(action); }
+            finally { Shapez2Multiplayer.ActionDetection = previous; }
         }
         public static string GetGenericFriendlyName(this Type type)
         {
@@ -53,13 +53,16 @@ namespace Shapez2Multiplayer
             Action<Lobby> eventHandler = (Lobby queriedLobby) =>
             {
                 if (lobby.Id != queriedLobby.Id) return;
-                resultWaiter.SetResult(true);
+                resultWaiter.TrySetResult(true);
             };
 
             SteamMatchmaking.OnLobbyDataChanged += eventHandler;
-            lobby.Refresh();
-            var result = await resultWaiter.Task;
-            SteamMatchmaking.OnLobbyDataChanged -= eventHandler;
+            try
+            {
+                lobby.Refresh();
+                await Task.WhenAny(resultWaiter.Task, Task.Delay(5000));
+            }
+            finally { SteamMatchmaking.OnLobbyDataChanged -= eventHandler; }
         }
     }
 }

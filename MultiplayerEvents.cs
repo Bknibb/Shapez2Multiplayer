@@ -1,4 +1,4 @@
-﻿using Game.Core.Research;
+using Game.Core.Research;
 using Game.HUD.QuestArea.PinnedShapes;
 using Game.Placement.Data;
 using Shapez2Multiplayer.Packets;
@@ -22,15 +22,7 @@ namespace Shapez2Multiplayer
         public static void OnPlacementDataChanged(IPlacementData placementData, PlacementInputHolder placementInput)
         {
             var packet = new PlacementIndicatorDataPacket(placementData, placementInput);
-            var previousChunkedPackets = ChunkedPacket.ToSend.Where(c => c.Item3 == Packet.PlacementIndicatorData).Select(c => c.Item1.Id).Distinct().ToList();
             MultiplayerCore.SendToAll(packet);
-            if (packet.Result)
-            {
-                foreach (var chunkId in previousChunkedPackets)
-                {
-                    ChunkedPacket.Cancel(chunkId);
-                }
-            }
         }
         public static void OnResearchLinearUpgradeManagerChanged(ResearchLinearUpgradeId researchLinearUpgradeId, int level)
         {
@@ -49,11 +41,6 @@ namespace Shapez2Multiplayer
             if (!MultiplayerCore.Hosting) throw new Exception("OnResearchPlayerLevelGoalManagerChanged Should Only Be Called On Host");
             MultiplayerCore.socketManager.SyncResearchTimer = 0.0f;
             MultiplayerCore.socketManager.SendToAll(new SyncResearchManagerPacket(Shapez2Multiplayer.Research));
-        }
-        public static void OnResearchPlayerLevelGoalManagerLeveledUpClient(PlayerLevelGoalId goalId, int level)
-        {
-            if (!MultiplayerCore.Client) throw new Exception("OnResearchPlayerLevelGoalManagerChanged Should Only Be Called On Client");
-            MultiplayerCore.connectionManager.Send(new LevelUpPlayerLevelGoalPacket(goalId));
         }
         public static void OnResearchUnlockProgressManagerChanged()
         {

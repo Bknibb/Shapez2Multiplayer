@@ -1,4 +1,4 @@
-﻿using ENet;
+using ENet;
 using Shapez2Multiplayer.Packets;
 using Steamworks;
 using System;
@@ -25,8 +25,11 @@ namespace Shapez2Multiplayer
             Connection = new ENetConnection(peer);
         }
 
+        bool closed;
         public void Close()
         {
+            if (closed) return;
+            closed = true;
             peer.Disconnect(0);
             host.Flush();
             host.Dispose();
@@ -35,7 +38,6 @@ namespace Shapez2Multiplayer
         public void OnConnected()
         {
             Connected = true;
-            if (SteamClient.IsValid) Connection.Send(PacketExtensions.Encode(new PlayerInfoPacket(SteamClient.Name))!, Packets.Packet.PlayerInfo);
             ConnectedEvent();
         }
 
@@ -56,7 +58,7 @@ namespace Shapez2Multiplayer
         {
             bool polled = false;
 
-            while (!polled)
+            while (!closed && !polled)
             {
                 if (host.CheckEvents(out Event netEvent) <= 0)
                 {
@@ -84,8 +86,8 @@ namespace Shapez2Multiplayer
                         break;
 
                     case EventType.Receive:
-                        OnMessage(netEvent.Packet);
-                        netEvent.Packet.Dispose();
+                        try { OnMessage(netEvent.Packet); }
+                        finally { netEvent.Packet.Dispose(); }
                         break;
                 }
             }

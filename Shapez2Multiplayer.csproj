@@ -1,6 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ui/**;tests/**;build/**</DefaultItemExcludes>
     <TargetFramework>netstandard2.1</TargetFramework>
     <Nullable>enable</Nullable>
 	<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
@@ -9,10 +10,11 @@
   <ItemGroup>
 	  <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3">
 		  <PrivateAssets>all</PrivateAssets>
-		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+          <ExcludeAssets>runtime</ExcludeAssets>
+		  <IncludeAssets>build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	  </PackageReference>
 	<PackageReference Include="HarmonyX" Version="2.16.1">
-		<IncludeAssets>compile</IncludeAssets>
+		<IncludeAssets>compile;runtime</IncludeAssets>
 	</PackageReference>
 	<PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
 	<PackageReference Include="K4os.Hash.xxHash" Version="1.0.8" />
@@ -184,29 +186,14 @@
 	  </Reference>
   </ItemGroup>
 
-	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-		<UiLibModId>local:Shapez2UILib</UiLibModId>
-	</PropertyGroup>
-
-	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
-		<UiLibModId>steam:3735218203</UiLibModId>
-	</PropertyGroup>
-
-	<Target Name="GenerateModJson" AfterTargets="Build">
-
-		<PropertyGroup>
-			<ManifestTemplateContent>
-				$([System.IO.File]::ReadAllText('manifest.template.json'))
-			</ManifestTemplateContent>
-
-			<ProcessedJson>
-				$(ManifestTemplateContent.Replace('__UILIB_MODID__', '$(UiLibModId)'))
-			</ProcessedJson>
-		</PropertyGroup>
-
-		<WriteLinesToFile File="$(TargetDir)manifest.json" Lines="$(ProcessedJson)" Overwrite="true" />
-
-	</Target>
+  <ItemGroup>
+    <None Include="$(SPZ2_PERSISTENT)\mods\Shapez2UILib\Shapez2UILib.dll" Link="Shapez2UILib.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Unity Mono implements Emit in mscorlib. Use the forwarding assemblies, not the platform stubs. -->
+    <None Include="$(NuGetPackageRoot)system.reflection.emit\4.7.0\lib\netstandard1.3\System.Reflection.Emit.dll" Link="System.Reflection.Emit.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)system.reflection.emit.lightweight\4.7.0\lib\netstandard1.3\System.Reflection.Emit.Lightweight.dll" Link="System.Reflection.Emit.Lightweight.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)system.reflection.emit.ilgeneration\4.7.0\lib\netstandard1.3\System.Reflection.Emit.ILGeneration.dll" Link="System.Reflection.Emit.ILGeneration.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
 	<None Update="ENet-CSharp.dll">
@@ -229,10 +216,6 @@
   <PropertyGroup>
 	<OutputPath>$(SPZ2_PERSISTENT)\mods\Shapez2Multiplayer</OutputPath>
 	<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-	<AssemblyVersion></AssemblyVersion>
+	<Version>1.2.0</Version>
   </PropertyGroup>
-
-	<Target Name="SteamPublish">
-		<Exec Command="sh .\Steam\SteamPublish.sh &quot;$(OutputPath)" />
-	</Target>
 </Project>

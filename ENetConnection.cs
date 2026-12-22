@@ -1,5 +1,4 @@
-﻿using ENet;
-using K4os.Compression.LZ4;
+using ENet;
 using Shapez2Multiplayer.Packets;
 using System;
 using System.Collections.Generic;
@@ -13,11 +12,13 @@ namespace Shapez2Multiplayer
         public ENetConnection(Peer peer)
         {
             Peer = peer;
+            Channel = new ReliableChannel(Transmit);
         }
         public bool Host { get; }
         public ENetConnection(Peer peer, bool host)
         {
             Peer = peer;
+            Channel = new ReliableChannel(Transmit);
             Host = host;
             if (host) UniversalId = 0;
         }
@@ -32,18 +33,15 @@ namespace Shapez2Multiplayer
             Peer.Disconnect(0);
         }
 
-        public bool Send(byte[] data, Packets.Packet type)
+        public ReliableChannel Channel { get; }
+        public bool Send(byte[] data, Packets.Packet type) => Channel.Send(data, type);
+        bool Transmit(byte[] frame)
         {
-            var compressed = LZ4Pickler.Pickle(data);
-            if (compressed.Length > ChunkedPacket.ChunkThreshold)
-            {
-                Shapez2Multiplayer.logger.Warning.Log($"Packet too large, sending as chunked");
-                ChunkedPacket.Send(compressed, this, type);
-                return true;
-            }
-            ENet.Packet packet = new ENet.Packet();
-            packet.Create(compressed);
-            return Peer.Send(0, ref packet);
+            var packet = new ENet.Packet();
+            packet.Create(frame, PacketFlags.Reliable);
+            if (Peer.Send(0, ref packet)) return true;
+            packet.Dispose();
+            return false;
         }
 
         public static implicit operator Peer(ENetConnection connection) => connection.Peer;

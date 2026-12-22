@@ -1,4 +1,4 @@
-﻿using Core.Localization;
+using Core.Localization;
 using Cysharp.Threading.Tasks;
 using ENet;
 using Game.Core.Modding;
@@ -31,8 +31,7 @@ namespace Shapez2Multiplayer
                 Shapez2Multiplayer.logger.Info?.Log("Received lobby join request from friend: " + friend + " for lobby: " + lobby.Id);
                 JoinLobby(lobby);
             };
-            ENet.Library.Initialize();
-            SteamNetworkingUtils.SendBufferSize = 1024 * 1024;
+            if (SteamClient.IsValid) SteamNetworkingUtils.SendBufferSize = 1024 * 1024;
         }
         public static async Task JoinLobby(Lobby lobby)
         {
@@ -44,7 +43,13 @@ namespace Shapez2Multiplayer
             ConnectingDialog = Shapez2Multiplayer.MainMenuOrchestratorDialogStack.Show<HUDDialogSimpleInfo>(Globals.Resources.UIDialogSimpleInfoPrefab);
             ConnectingDialog.Init("multiplayer.connecting-dialog.title".T(), "multiplayer.connecting-dialog.description".T(), "multiplayer.connecting-dialog.cancel".T());
             ConnectingDialog.OnClosed.Register(DialogClosed);
+            var dialog = ConnectingDialog;
             var enter = await lobby.Join();
+            if (ConnectingDialog != dialog)
+            {
+                if (enter == RoomEnter.Success) lobby.Leave();
+                return;
+            }
             if (enter == RoomEnter.Success)
             {
                 Shapez2Multiplayer.logger.Info?.Log("Successfully joined lobby: " + lobby.Id);
@@ -90,7 +95,7 @@ namespace Shapez2Multiplayer
         }
         public static bool CanJoin()
         {
-            return !InLobby && Shapez2Multiplayer.Game.IsGameInMainMenu();
+            return ConnectingDialog == null && !InLobby && Shapez2Multiplayer.Game.IsGameInMainMenu();
         }
         public static async Task CreateLobby(bool steam = true, bool ENet = true)
         {
@@ -98,6 +103,9 @@ namespace Shapez2Multiplayer
             {
                 return;
             }
+            // Steam hosts do not listen on a LAN port unless explicitly requested.
+            steam &= SteamClient.IsValid;
+            ENet &= !steam || System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath, "enable-lan.txt"));
             if (steam && !(Hosting && socketManager.SocketManagers.Any(s => s is SteamSocketManager)))
             {
                 if (Hosting)
@@ -108,10 +116,17 @@ namespace Shapez2Multiplayer
                     Shapez2Multiplayer.SimulationSpeed.Speed = 1f;
                     socketManager = new ShapezSocketManager(SteamNetworkingSockets.CreateRelaySocket<SteamSocketManager>(0));
                 }
+                var creating = socketManager;
                 var lobby = await SteamMatchmaking.CreateLobbyAsync();
+                if (socketManager != creating)
+                {
+                    lobby?.Leave();
+                    return;
+                }
                 if (!lobby.HasValue)
                 {
                     Shapez2Multiplayer.logger.Error?.Log("Failed to create lobby");
+                    Disconnect(canReturnToMenu: false);
                     return;
                 }
                 Lobby = lobby;
@@ -121,6 +136,7 @@ namespace Shapez2Multiplayer
             }
             if (ENet && !(Hosting && socketManager.SocketManagers.Any(s => s is ENetSocketManager)))
             {
+                EnsureENet();
                 var server = new Host();
                 server.Create(new Address() { Port = 7777 }, 100);
                 if (Hosting)
@@ -164,6 +180,7 @@ namespace Shapez2Multiplayer
         {
             if (Lobby.HasValue)
             {
+                Lobby.Value.SetData("factorycoop", PlayerInfoPacket.LocalBuild);
                 Lobby.Value.SetData("name", Shapez2Multiplayer.Savegame.Name);
                 Lobby.Value.SetData("gamever", ((int)Savegame.CurrentVersion).ToString());
                 Lobby.Value.SetData("appsourceversion", GameEnvironmentManager.Version);
@@ -222,18 +239,36 @@ namespace Shapez2Multiplayer
         {
             return (socketManager?.SendToAll(packet) ?? false) || ((connectionManager?.SendToAll(packet)) ?? false);
         }
+        static bool enetReady;
+        static void EnsureENet()
+        {
+            if (!enetReady) enetReady = ENet.Library.Initialize();
+            if (!enetReady) throw new InvalidOperationException("ENet initialization failed.");
+        }
         public static async Task DirectConnect(string addressStr)
         {
             if (!CanJoin()) return;
             ConnectingDialog = Shapez2Multiplayer.MainMenuOrchestratorDialogStack.Show<HUDDialogSimpleInfo>(Globals.Resources.UIDialogSimpleInfoPrefab);
             ConnectingDialog.Init("multiplayer.connecting-dialog.title".T(), "multiplayer.connecting-dialog.description".T(), "multiplayer.connecting-dialog.cancel".T());
             ConnectingDialog.OnClosed.Register(DialogClosed);
+            if (!System.Net.IPAddress.TryParse(addressStr, out var ip) ||
+                ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                throw new ArgumentException("Enter a valid IPv4 address.");
+            EnsureENet();
             var client = new Host();
             var address = new Address() { Port = 7777 };
             address.SetIP(addressStr);
-            client.Create();
-            Peer peer = client.Connect(address);
-            connectionManager = new ShapezConnectionManager(new ENetConnectionManager(client, peer));
+            try
+            {
+                client.Create();
+                Peer peer = client.Connect(address);
+                connectionManager = new ShapezConnectionManager(new ENetConnectionManager(client, peer));
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
             connectionManager.Disconnected += reason => Disconnect(reason);
         }
         public static void Disconnect(DisconnectReason disconnectReason = DisconnectReason.None, bool canReturnToMenu = true)
@@ -260,27 +295,42 @@ namespace Shapez2Multiplayer
                         sm.Update();
                         sm.Close();
                     }
-                    HUDMultiplayerPausePanel.instance.ClearPlayers();
+                    HUDMultiplayerPausePanel.instance?.ClearPlayers();
                     socketManager = null;
                 }
                 bool wasClient = Client;
                 if (connectionManager != null)
                 {
-                    Shapez2Multiplayer.GameSessionOrchestrator?.LocalPlayer.HUDData.Pins.OnPinAdded.Unregister(MultiplayerEvents.OnPinAdded);
-                    Shapez2Multiplayer.GameSessionOrchestrator?.LocalPlayer.HUDData.Pins.OnPinRemoved.Unregister(MultiplayerEvents.OnPinRemoved);
-                    ((IEntityPlacementStateController?)Shapez2Multiplayer.EntityPlacementRunner)?.OnPlacementDataChanged.Unregister(MultiplayerEvents.OnPlacementDataChanged);
-                    Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer.InteractionState.OnStateChanged.Unregister(MultiplayerEvents.OnPlayerInteractionStateChanged);
-                    Shapez2Multiplayer.PlayerWaypoints.OnWaypointAdded.Unregister(MultiplayerEvents.OnWaypointAdded);
-                    Shapez2Multiplayer.PlayerWaypoints.OnWaypointChanged.Unregister(MultiplayerEvents.OnWaypointChanged);
-                    Shapez2Multiplayer.PlayerWaypoints.OnWaypointRemoved.Unregister(MultiplayerEvents.OnWaypointRemoved);
-                    connectionManager.ConnectionManager.Close();
+                    var leaving = connectionManager;
                     connectionManager = null;
+                    try
+                    {
+                        if (leaving.FinishedConnecting && Shapez2Multiplayer.GameSessionOrchestrator != null)
+                        {
+                            var player = Shapez2Multiplayer.GameSessionOrchestrator.LocalPlayer;
+                            player.HUDData.Pins.OnPinAdded.Unregister(MultiplayerEvents.OnPinAdded);
+                            player.HUDData.Pins.OnPinRemoved.Unregister(MultiplayerEvents.OnPinRemoved);
+                            ((IEntityPlacementStateController?)Shapez2Multiplayer.EntityPlacementRunner)?.OnPlacementDataChanged.Unregister(MultiplayerEvents.OnPlacementDataChanged);
+                            player.InteractionState.OnStateChanged.Unregister(MultiplayerEvents.OnPlayerInteractionStateChanged);
+                            Shapez2Multiplayer.PlayerWaypoints?.OnWaypointAdded.Unregister(MultiplayerEvents.OnWaypointAdded);
+                            Shapez2Multiplayer.PlayerWaypoints?.OnWaypointChanged.Unregister(MultiplayerEvents.OnWaypointChanged);
+                            Shapez2Multiplayer.PlayerWaypoints?.OnWaypointRemoved.Unregister(MultiplayerEvents.OnWaypointRemoved);
+                        }
+                    }
+                    finally { leaving.ConnectionManager.Close(); }
                 }
                 ConnectingDialog?.OnClosed.Unregister(DialogClosed);
                 ConnectingDialog?.Close();
                 ConnectingDialog = null;
-                ChunkedPacket.ChunkedPacketCache.Clear();
-                ChunkedPacket.HostChunkedPacketCache.Clear();
+                Shapez2Multiplayer.YetToRecieveSavegame.Clear();
+                Shapez2Multiplayer.WaitingActions.Clear();
+                Encoding.DeletedBuildingIds.Clear();
+                Encoding.DeletedIslandIds.Clear();
+                Shapez2Multiplayer.IgnorePinEvents = false;
+                Shapez2Multiplayer.IgnoreWaypointEvents = false;
+                PlacementIndicatorDataPacket.SentToAllConnections = false;
+                ENetConnection.NameCache.Clear();
+                SteamConnection.NameCache.Clear();
                 Lobby?.Leave();
                 Lobby = null;
                 //if (serviceProfile != null) serviceDiscovery?.Unadvertise(serviceProfile);
@@ -332,7 +382,7 @@ namespace Shapez2Multiplayer
         {
             try
             {
-                //return await SteamMatchmaking.LobbyList.RequestAsync() ?? new Steamworks.Data.Lobby[0];
+                if (!SteamClient.IsValid) return Array.Empty<Lobby>();
                 return SteamFriends.GetFriends().Where(friend => friend.IsPlayingThisGame).Where(friend => friend.GameInfo?.Lobby.HasValue ?? false).Select(friend => friend.GameInfo.Value.Lobby.Value).ToArray();
             } catch (Exception ex)
             {
@@ -343,7 +393,6 @@ namespace Shapez2Multiplayer
         }
         public static void Update()
         {
-            //ChunkedPacket.Update();
             socketManager?.Update();
             connectionManager?.Update();
         }

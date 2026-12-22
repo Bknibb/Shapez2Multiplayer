@@ -1,4 +1,5 @@
-﻿using System.IO;
+using System.IO;
+using System;
 
 namespace Shapez2Multiplayer.Packets
 {
@@ -20,7 +21,26 @@ namespace Shapez2Multiplayer.Packets
             using (MemoryStream ms = new MemoryStream())
             {
                 stream.CopyTo(ms);
-                Packet = PacketExtensions.Decode(ms.ToArray());
+                PacketData = ms.ToArray();
+                if (PacketData.Length < 2 || PacketData[0] != 0)
+                    throw new InvalidDataException("Invalid relay payload.");
+                switch (PacketExtensions.PacketFromData(PacketData))
+                {
+                    case Packets.Packet.PlayerAction:
+                    case Packets.Packet.PinChange:
+                    case Packets.Packet.PlacementIndicatorData:
+                    case Packets.Packet.UpdateBuildingMassSelection:
+                    case Packets.Packet.UpdateIslandMassSelection:
+                    case Packets.Packet.Cursor:
+                    case Packets.Packet.ViewportPropertyChanged:
+                    case Packets.Packet.PlayerInteractionStateChanged:
+                    case Packets.Packet.UpdateBuildingConfiguration:
+                    case Packets.Packet.UpdateWaypoint:
+                    case Packets.Packet.DeleteWaypoint:
+                        Packet = PacketExtensions.Decode(PacketData);
+                        break;
+                    default: throw new InvalidDataException("Invalid relay type.");
+                }
             }
         }
 
@@ -39,8 +59,18 @@ namespace Shapez2Multiplayer.Packets
 
         public void Handle(IConnection? connection, InfoConnection? routedFrom = null)
         {
-            MultiplayerCore.socketManager.SendToAllExcept(Packet, connection);
+            if (connection == null || PacketData == null) throw new InvalidDataException("Invalid relay.");
             Packet.Handle(connection);
+            if (Packet is PlayerActionPacket action && !action.Accepted) return;
+            // Reuse the sender's bytes. Some configuration packets have no
+            // live game object after decoding and cannot be re-encoded.
+            var routed = new byte[PacketData.Length + 4];
+            routed[0] = 1;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(routed.AsSpan(1), connection.UniversalId);
+            System.Buffer.BlockCopy(PacketData, 1, routed, 5, PacketData.Length - 1);
+            var kind = PacketExtensions.PacketFromData(PacketData);
+            foreach (var peer in MultiplayerCore.socketManager.Connected)
+                if (peer.UniversalId != connection.UniversalId) peer.Send(routed, kind);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using ENet;
+using ENet;
 using System;
 using System.Collections.Generic;
 
@@ -33,23 +33,25 @@ namespace Shapez2Multiplayer
         public void OnConnected(Peer peer)
         {
             var connection = new ENetConnection(peer);
-            ConnectedEvent(connection);
             _ENetConnections.Add(peer.ID, connection);
             _Connections.Add(peer);
+            ConnectedEvent(connection);
         }
 
         public void OnDisconnected(Peer peer)
         {
-            DisconnectedEvent(_ENetConnections[peer.ID]);
+            if (!_ENetConnections.TryGetValue(peer.ID, out var connection)) return;
             _ENetConnections.Remove(peer.ID);
             _Connections.Remove(peer);
+            DisconnectedEvent(connection);
+            ENetConnection.NameCache.Remove(peer.ID);
         }
 
         public void OnMessage(Peer peer, Packet packet)
         {
             var buffer = new byte[packet.Length];
             packet.CopyTo(buffer);
-            MessageEvent(_ENetConnections[peer.ID], buffer);
+            if (_ENetConnections.TryGetValue(peer.ID, out var source)) MessageEvent(source, buffer);
         }
 
         public void Update()
@@ -84,8 +86,8 @@ namespace Shapez2Multiplayer
                         break;
 
                     case EventType.Receive:
-                        OnMessage(netEvent.Peer, netEvent.Packet);
-                        netEvent.Packet.Dispose();
+                        try { OnMessage(netEvent.Peer, netEvent.Packet); }
+                        finally { netEvent.Packet.Dispose(); }
                         break;
                 }
             }

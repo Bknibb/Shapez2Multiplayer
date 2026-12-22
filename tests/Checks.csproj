@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ModDir>$(SPZ2_PERSISTENT)\mods\Shapez2Multiplayer</ModDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Shapez2Multiplayer"><HintPath>$(ModDir)\Shapez2Multiplayer.dll</HintPath></Reference>
+    <Reference Include="ENet-CSharp"><HintPath>$(ModDir)\ENet-CSharp.dll</HintPath></Reference>
+    <Reference Include="SPZGameAssembly"><HintPath>$(SPZ2_PATH)\SPZGameAssembly.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Game.Core.Blueprint"><HintPath>$(SPZ2_PATH)\Game.Core.Blueprint.dll</HintPath><Private>false</Private></Reference>
+    <None Include="$(ModDir)\enet.dll" Link="enet.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

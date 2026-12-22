@@ -1,4 +1,3 @@
-﻿using K4os.Compression.LZ4;
 using Shapez2Multiplayer.Packets;
 using Steamworks.Data;
 using System.Collections.Generic;
@@ -13,6 +12,7 @@ namespace Shapez2Multiplayer
         public SteamConnection(Connection connection)
         {
             Connection = connection;
+            Channel = new ReliableChannel(Transmit);
         }
 
         public uint Id { get => Connection.Id; set => Connection.Id = value; }
@@ -26,22 +26,9 @@ namespace Shapez2Multiplayer
             Connection.Close();
         }
 
-        public bool Send(byte[] data, Packet packet)
-        {
-            var compressed = LZ4Pickler.Pickle(data);
-            if (compressed.Length > ChunkedPacket.ChunkThreshold)
-            {
-                Shapez2Multiplayer.logger.Warning.Log($"Packet too large, sending as chunked");
-                ChunkedPacket.Send(compressed, this, packet);
-                return true;
-            }
-            var result = Connection.SendMessage(compressed);
-            if (result != Steamworks.Result.OK)
-            {
-                Shapez2Multiplayer.logger.Warning.Log($"Failed to send steam packet with error {result}");
-            }
-            return result == Steamworks.Result.OK;
-        }
+        public ReliableChannel Channel { get; }
+        public bool Send(byte[] data, Packet type) => Channel.Send(data, type);
+        bool Transmit(byte[] frame) => Connection.SendMessage(frame, SendType.Reliable) == Steamworks.Result.OK;
 
         public static implicit operator Connection(SteamConnection connection) => connection.Connection;
         public bool Equals(IConnection? other)

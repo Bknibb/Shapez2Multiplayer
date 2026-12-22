@@ -1,0 +1,66 @@
+FACTORY CO-OP 1.2.0   |   shapez 2 - Factory   |   Windows x64
+Experimental fork for game 1.3.0-rc1, Steam build 27233703
+
+First run
+---------
+1. Everyone needs the same game build and the same Factory Co-op ZIP.
+   Close the game. Extract the whole ZIP outside the game directory.
+2. Run Install.cmd, or copy just the FactoryCoop folder into
+   %USERPROFILE%\AppData\LocalLow\tobspr Games\shapez 2\mods
+   The result should end in mods\FactoryCoop\manifest.json.
+   If already installed, skip this step. To update, move the previous
+   folder outside mods first. Keep the source outside mods.
+3. All required libraries are included. Avoid loading the original
+   multiplayer mod or separate copies of the libraries alongside this one.
+   Disable other mods for the first test. If Steam hangs on a Workshop
+   download, unsubscribe from Shapez2UILib, Steamworks Platform Resolver,
+   HarmonyX and dependencies added solely for this test through Steam.
+4. Launch shapez 2. Review the mod disclaimer. Only accept if you trust the
+   package. Look for Multiplayer below Play on the main menu.
+
+Play with friends
+-----------------
+Host     Start a new, disposable factory via Play. Press Esc and choose Host.
+         On a normal Steam launch use Invite with a trusted friend.
+Guest    Choose Multiplayer on the main menu and select your friend's lobby
+         or accept the invite from the main menu.
+Joining  Wait while the host pauses, saves and sends a snapshot. The host
+         owns the save. Let the guest finish loading before making edits.
+Retry    If factories diverge, stop building. Have the guest leave and rejoin
+         for a fresh copy. Check matching game and mod versions first.
+Stop     The host can use Esc and Stop Hosting. Save on the host.
+
+Direct Connect on a trusted private LAN
+---------------------------------------
+This mode accepts connections without a password. Do not expose UDP 7777
+to the internet. A Steam host listens for Steam connections only by default.
+To add LAN hosting on Steam, create an empty file named enable-lan.txt in
+%USERPROFILE%\AppData\LocalLow\tobspr Games\shapez 2
+before pressing Host. Remove the file and restart hosting to disable LAN.
+The guest enters the host's private IPv4 address in Multiplayer and clicks
+Direct Connect. LAN sessions do not appear in the Steam friends list.
+
+If the Workshop prevents startup, the temporary Steam launch option
+--disable-store-sdk
+loads only local mods and disables Steam invites. In this mode Host starts
+the LAN listener without the marker file. Remove the option to restore
+Steam features. Never run two copies against the same save folder.
+
+Test before playing a real factory
+----------------------------------
+Place and delete belts on both machines, then try undo, a blueprint paste,
+a research purchase and an operator job. Compare costs, job counts and
+buildings. Have the guest leave and rejoin. Keep a backup of valuable saves
+outside the live save folder.
+Each machine runs the simulation independently. Belt, pipe and logic states,
+simultaneous edits, complex undo/redo and long sessions may diverge.
+Each uncompressed message is limited to 100 MiB. Join timeout is 180 seconds.
+
+Troubleshooting and removal
+---------------------------
+If startup fails, inspect Player.log under the same shapez 2 data folder.
+Look for Factory Co-op, Exception and the first error. Keep a copy before
+restarting. Remove usernames and paths before sharing logs.
+To uninstall, close the game and move the FactoryCoop folder outside mods.
+If you created enable-lan.txt, remove it. No game binaries are replaced.
+The source, tests and licenses accompany this build. See Source\README.md.

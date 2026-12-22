@@ -1,4 +1,4 @@
-﻿using Core.Collections.Disposables;
+using Core.Collections.Disposables;
 using Core.Dependency;
 using Core.Events;
 using Core.Localization;
@@ -32,6 +32,7 @@ namespace Shapez2Multiplayer
     {
         public static ILogger logger;
         private readonly Harmony harmony;
+        private readonly Shapez2UILib.Shapez2UILib ui;
         public static GameObject dontDestroyObject;
         public static GameOrchestrator GameOrchestrator;
         public static Game.Orchestration.Game Game;
@@ -78,7 +79,8 @@ namespace Shapez2Multiplayer
         public Shapez2Multiplayer(ILogger logger)
         {
             Shapez2Multiplayer.logger = logger;
-            harmony = new Harmony("bknibb.Shapez2Multiplayer");
+            ui = new Shapez2UILib.Shapez2UILib(logger);
+            harmony = new Harmony("local.factorycoop.Shapez2Multiplayer");
             harmony.PatchAll(Assembly.GetExecutingAssembly());
             harmony.PatchAll(typeof(Shapez2Multiplayer));
             dontDestroyObject = new GameObject("MultiplayerDontDestroyObject");
@@ -88,6 +90,7 @@ namespace Shapez2Multiplayer
             GameOrchestrator = GameBootstrapper.GameOrchestrator;
             Game = GameOrchestrator.Game;
             Application.quitting += Quitting;
+            Debug.Log("[Factory Co-op 1.2.0] Initialized multiplayer hooks");
             MainMenuUIRegistrar.RegisterUI<HUDMenuMultiplayerState>(BuildMultiplayerUI, "Multiplayer", MultiplayerButtonTranslation, MultiplayerButtonTranslationId, "menu.play.title", addMainPanel: false);
             UIHook.ElementHookUI<HUDMultiplayerPausePanel, HUDPauseMenu>(BuildMultiplayerPauseUI, "Multiplayer Pause Panel");
         }
@@ -131,6 +134,7 @@ namespace Shapez2Multiplayer
         public void Dispose()
         {
             harmony?.UnpatchSelf();
+            ui?.Dispose();
             if (dontDestroyObject != null) GameObject.Destroy(dontDestroyObject);
             MultiplayerCore.Disconnect(canReturnToMenu: false);
             Application.quitting -= Quitting;
@@ -188,6 +192,7 @@ namespace Shapez2Multiplayer
                     panelComponents.Add(component);
                 }
             }
+            Debug.Log("[Factory Co-op 1.2.0] Multiplayer menu constructed");
             hudMenuMultiplayerState.BtnRefresh = RefreshButton.GetComponent<HUDButton>();
             hudMenuMultiplayerState.Content = Content;
             hudMenuMultiplayerState.BtnDirectConnect = DirectConnectButton.GetComponent<HUDButton>();
@@ -329,9 +334,10 @@ namespace Shapez2Multiplayer
         public static IPlayerAction DebugLastAction;
 #endif
         [HarmonyPatch(typeof(PlayerActionManager), nameof(PlayerActionManager.TryScheduleAction))]
+        [HarmonyPrefix]
         public static bool TryScheduleActionPrefix(IPlayerAction action, ref bool __result)
         {
-            if (!MultiplayerCore.Client) return true;
+            if (!MultiplayerCore.Client || !ActionDetection) return true;
             if (!(action is LevelUpLinearUpgradePlayerAction || action is ResearchUpgradePlayerAction)) return true;
             MultiplayerCore.connectionManager.Send(new PlayerActionPacket(action));
             __result = false;
@@ -352,9 +358,23 @@ namespace Shapez2Multiplayer
 #if DEBUG
             DebugLastAction = action;
 #endif
-            if ((action is LevelUpLinearUpgradePlayerAction || action is ResearchUpgradePlayerAction) && MultiplayerCore.Hosting) MultiplayerCore.socketManager.SendToAll(new SyncResearchManagerPacket(Research));
+            if (action is LevelUpLinearUpgradePlayerAction || action is ResearchUpgradePlayerAction) return;
             MultiplayerCore.SendToAll(new PlayerActionPacket(action));
         }
+        // Only the host consumes costs and grants rewards. Applying a snapshot
+        // invokes UI events but must never create another purchase request.
+        [HarmonyPatch(typeof(ResearchPlayerLevelGoalManager), nameof(ResearchPlayerLevelGoalManager.TryLevelUp))]
+        [HarmonyPrefix]
+        public static bool RequestGoal(Game.Core.Research.PlayerLevelGoalId goalId, ref bool __result)
+        {
+            if (!MultiplayerCore.Client) return true;
+            if (MultiplayerCore.connectionManager.FinishedConnecting)
+                MultiplayerCore.connectionManager.Send(new LevelUpPlayerLevelGoalPacket(goalId,
+                    Research.PlayerLevelGoals.GetLevel(goalId)));
+            __result = false;
+            return false;
+        }
+
         [HarmonyPatch(typeof(GameOrchestrator), "UnloadCurrentState")]
         [HarmonyPrefix]
         public static void GameOrchestratorUnloadCurrentStatePrefix()
@@ -705,7 +725,9 @@ namespace Shapez2Multiplayer
         public class ConstantSignalBuildingModuleDataProviderShowDialogDelegatePatch {
             public static MethodBase TargetMethod()
             {
-                var type = AccessTools.FirstInner(typeof(ConstantSignalBuildingModuleDataProvider), t => t.GetDeclaredFields().Any(f => f.Name == "config" && f.FieldType == typeof(ConstantSignalConfiguration)));
+                var type = AccessTools.FirstInner(typeof(ConstantSignalBuildingModuleDataProvider), t =>
+                    t.GetDeclaredFields().Any(f => f.Name == "config" && f.FieldType == typeof(ConstantSignalConfiguration)) &&
+                    t.GetDeclaredMethods().Any(m => m.Name.StartsWith("<HUD_ShowConfigureDialog>")));
                 return type.FirstMethod(m => m.Name.StartsWith("<HUD_ShowConfigureDialog>"));
             }
             public static void Postfix(ConstantSignalConfiguration ___config)

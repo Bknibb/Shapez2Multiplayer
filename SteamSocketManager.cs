@@ -1,4 +1,4 @@
-﻿using Steamworks;
+using Steamworks;
 using Steamworks.Data;
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ namespace Shapez2Multiplayer
         public override void OnConnected(Connection connection, ConnectionInfo info)
         {
             base.OnConnected(connection, info);
-            new Friend(info.Identity.SteamId).RequestInfoAsync().ContinueWith(_ => SteamConnection.NameCache[connection.Id] = new Friend(info.Identity.SteamId).Name);
+            SteamConnection.NameCache[connection.Id] = new Friend(info.Identity.SteamId).Name;
             var steamConnection = new SteamConnection(connection);
             _SteamConnections.Add(connection.Id, steamConnection);
             ConnectedEvent(steamConnection);
@@ -28,15 +28,17 @@ namespace Shapez2Multiplayer
         public override void OnDisconnected(Connection connection, ConnectionInfo info)
         {
             base.OnDisconnected(connection, info);
-            DisconnectedEvent(_SteamConnections[connection.Id]);
+            if (!_SteamConnections.TryGetValue(connection.Id, out var source)) return;
             _SteamConnections.Remove(connection.Id);
+            if (Valid) DisconnectedEvent(source);
+            SteamConnection.NameCache.Remove(connection.Id);
         }
 
         public override void OnMessage(Connection connection, NetIdentity identity, IntPtr data, int size, long messageNum, long recvTime, int channel)
         {
             var buffer = new byte[size];
             Marshal.Copy(data, buffer, 0, size);
-            MessageEvent(_SteamConnections[connection.Id], buffer);
+            if (Valid && _SteamConnections.TryGetValue(connection.Id, out var peer)) MessageEvent(peer, buffer);
         }
 
         public void Update()

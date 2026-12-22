@@ -1,4 +1,4 @@
-﻿using Core.Dependency;
+using Core.Dependency;
 using Core.Localization;
 using Shapez2UILib;
 using Steamworks.Data;
@@ -128,14 +128,16 @@ namespace Shapez2Multiplayer
                 Shapez2Multiplayer.logger.Exception.LogException(ex);
             }
         }
-        private void DirectConnect()
+        private async void DirectConnect()
         {
-            MultiplayerCore.DirectConnect(DirectConnectInput.Value).ContinueWith(t =>
+            try { await MultiplayerCore.DirectConnect(DirectConnectInput.Value.Trim()); }
+            catch (Exception error)
             {
-                if (!t.IsFaulted) { return; }
+                Shapez2Multiplayer.logger.Exception.LogException(error);
+                MultiplayerCore.Disconnect(canReturnToMenu: false);
                 Shapez2Multiplayer.MainMenuOrchestratorDialogStack.Show<HUDDialogSimpleInfo>(Globals.Resources.UIDialogSimpleInfoPrefab).Init("multiplayer.failedtoconnect-dialog.title".T(), "multiplayer.failedtoconnect-dialog.description".T());
                 Shapez2Multiplayer.MainMenuStateManagerUISoundPlayer.PlayError();
-            });
+            }
         }
         private void ClearSessionsList()
         {

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text;
 
 namespace Shapez2Multiplayer
@@ -17,6 +17,7 @@ namespace Shapez2Multiplayer
             Ping = connection.Ping;
         }
 
+        public ReliableChannel Channel => throw new System.NotSupportedException("Roster entry");
         public uint Id { get; private set; }
         public uint UniversalId { get; private set; }
         public string? Name { get; private set; }

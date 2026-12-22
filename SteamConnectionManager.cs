@@ -1,4 +1,4 @@
-﻿using Steamworks;
+using Steamworks;
 using Steamworks.Data;
 using System;
 using System.Runtime.InteropServices;
@@ -25,7 +25,7 @@ namespace Shapez2Multiplayer
         {
             base.OnConnected(info);
             Connection = new SteamConnection(base.Connection);
-            new Friend(info.Identity.SteamId).RequestInfoAsync().ContinueWith(_ => SteamConnection.NameCache[base.Connection.Id] = new Friend(info.Identity.SteamId).Name);
+            SteamConnection.NameCache[base.Connection.Id] = new Friend(info.Identity.SteamId).Name;
             ConnectedEvent();
         }
 

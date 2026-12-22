@@ -1,5 +1,8 @@
 # Factory Co-op 1.2.0
 
+> [!WARNING]
+> **This fork is heavily untested.** Testing so far covers startup, hosting, and automated checks on one PC. Joining from a second PC, Steam invites, and long play sessions still need verification. Use a fresh test save.
+
 Experimental Windows fork modified on 2026-12-21. Distributed under GPL v3.
 The project uses local game references. No Unity or Shapez game binaries belong
 in the package. Use the build script's explicit file list.
